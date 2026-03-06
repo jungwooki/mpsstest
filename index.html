@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>성장 분석 보고서 (Advanced)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- 프리텐다드 폰트 적용 -->
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Pretendard', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { 
+            font-family: 'Pretendard', sans-serif; 
+            background-color: #f8fafc; /* 매우 밝은 회색/파랑 톤 */
+            color: #334155;
+        }
+        
+        /* 모바일 탭 스크롤바 숨기기 */
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Custom Progress Bar for Growth Phase */
+        .phase-container { display: flex; width: 100%; border-radius: 8px; overflow: hidden; background-color: #f1f5f9; }
+        .phase-step { flex: 1; text-align: center; padding: 10px 2px; font-size: 11px; color: #64748b; position: relative; transition: all 0.3s ease; border-right: 1px solid #ffffff; }
+        .phase-step:last-child { border-right: none; }
+        .phase-bg-active { background-color: #0ea5e9; font-weight: 700; color: white; transform: scaleY(1.05); z-index: 10; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); border-radius: 4px; }
+        
+        .marker-arrow {
+            width: 0; height: 0; 
+            border-left: 6px solid transparent;
+            border-right: 6px solid transparent;
+            border-top: 8px solid #ef4444;
+            margin: 0 auto 4px auto;
+        }
+
+        /* 인쇄 스타일 최적화 (공백 페이지 방지) */
+        @media print {
+            body { background-color: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .no-print { display: none !important; }
+            
+            /* 모든 탭을 순서대로 블록 처리 */
+            .tab-content { 
+                display: block !important; 
+                margin-bottom: 2rem; 
+            }
+            /* 차트나 주요 박스 중간에 잘리지 않도록 */
+            .avoid-break { page-break-inside: avoid; }
+            /* 다음 탭으로 넘어갈 때 페이지 넘김 */
+            .print-page-break { page-break-before: always; }
+            
+            .shadow-sm, .shadow-md, .shadow-lg { box-shadow: none !important; border: 1px solid #e2e8f0; }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- 상단 헤더 (입력 폼 토글) -->
+        <div class="no-print bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8 transition-all">
+            <div class="flex justify-between items-center mb-4 cursor-pointer" onclick="toggleForm()">
+                <h1 class="text-xl font-bold text-slate-800 flex items-center">
+                    <span class="bg-primary-100 text-primary-700 rounded-lg w-8 h-8 flex items-center justify-center mr-3 text-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+                        </svg>
+                    </span>
+                    성장 데이터 설정
+                </h1>
+                <button id="formToggleBtn" class="text-slate-400 hover:text-slate-600 transition-transform transform rotate-180">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+                    </svg>
+                </button>
+            </div>
+            
+            <div id="inputFormSection" class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-100">
+                <!-- 기본 정보 -->
+                <div class="space-y-3">
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider">기본 정보</label>
+                    <div class="flex gap-2">
+                        <div class="w-2/3">
+                            <input type="text" id="name" value="김민준" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2.5 text-sm focus:ring-primary-500 focus:border-primary-500" placeholder="이름">
+                        </div>
+                        <div class="w-1/3">
+                            <select id="gender" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2.5 text-sm focus:ring-primary-500 focus:border-primary-500">
+                                <option value="male">남자</option>
+                                <option value="female">여자</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <div class="w-1/2">
+                            <label class="block text-[10px] text-slate-500 mb-1">검사일</label>
+                            <input type="date" id="visitDate" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2 text-sm focus:ring-primary-500">
+                        </div>
+                        <div class="w-1/2">
+                            <label class="block text-[10px] text-slate-500 mb-1">생년월일</label>
+                            <input type="date" id="birthDate" value="2012-05-20" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2 text-sm focus:ring-primary-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 신체 계측 -->
+                <div class="space-y-3">
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider">신체 계측 & 골연령</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] text-slate-500 mb-1">현재 키 (cm)</label>
+                            <input type="number" id="height" value="145.5" step="0.1" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2.5 text-sm focus:ring-primary-500" placeholder="키 (cm)">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-500 mb-1">현재 체중 (kg)</label>
+                            <input type="number" id="weight" value="38.2" step="0.1" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2.5 text-sm focus:ring-primary-500" placeholder="체중 (kg)">
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 pt-1">
+                        <span class="text-sm text-slate-600 whitespace-nowrap">뼈 나이</span>
+                        <input type="number" id="boneAgeYear" value="12" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2 text-sm focus:ring-primary-500 text-center" placeholder="세">
+                        <span class="text-sm text-slate-500">년</span>
+                        <input type="number" id="boneAgeMonth" value="6" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2 text-sm focus:ring-primary-500 text-center" placeholder="개월">
+                        <span class="text-sm text-slate-500">개월</span>
+                    </div>
+                </div>
+
+                <!-- 부모 정보 & 성장 단계 (PAH 추가됨) -->
+                <div class="space-y-3">
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider">유전 정보 & 예측 설정</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] text-slate-500 mb-1">아버지 키 (cm)</label>
+                            <input type="number" id="fatherHeight" value="175" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2.5 text-sm focus:ring-primary-500" placeholder="아빠 키">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-500 mb-1">어머니 키 (cm)</label>
+                            <input type="number" id="motherHeight" value="162" class="block w-full rounded-lg border-slate-200 bg-slate-50 shadow-sm border p-2.5 text-sm focus:ring-primary-500" placeholder="엄마 키">
+                        </div>
+                    </div>
+                    <!-- 수정됨: 성장단계와 예측키를 세로로 배치하거나 넓게 배치 -->
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <div>
+                            <label class="block text-[10px] text-slate-500 mb-1">성장 단계 (Growth Phase)</label>
+                            <select id="growthPhase" class="block w-full rounded-lg border-primary-200 bg-primary-50 shadow-sm border p-2.5 text-sm text-primary-800 font-medium focus:ring-primary-500 focus:border-primary-500">
+                                <option value="Pre-PHV">Pre-PHV (급성장 전)</option>
+                                <option value="Stage 1">Stage 1 (가속기)</option>
+                                <option value="Stage 2" selected>Stage 2 (PHV - 최고성장)</option>
+                                <option value="Stage 3">Stage 3 (감속기)</option>
+                                <option value="Stage 4">Stage 4 (종료 초기)</option>
+                                <option value="Stage 5">Stage 5 (종료 임박)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-indigo-600 mb-1">예측 키(PAH) 직접 기입</label>
+                            <input type="number" id="predictedHeight" value="174" step="0.1" class="block w-full rounded-lg border-indigo-200 bg-indigo-50 shadow-sm border p-2.5 text-sm text-indigo-800 font-bold focus:ring-indigo-500 focus:border-indigo-500" placeholder="결과에 즉시 반영 (cm)">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="col-span-1 md:col-span-3 flex justify-end gap-3 mt-2">
+                    <button onclick="window.print()" class="px-5 py-2.5 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shadow-sm">
+                        PDF 인쇄
+                    </button>
+                    <button onclick="generateReport(); toggleForm(false);" class="px-6 py-2.5 bg-slate-800 text-white text-sm font-semibold rounded-lg hover:bg-slate-900 transition-colors shadow-sm">
+                        결과 새로고침
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 사용자 정보 요약 바 (리포트 상단 고정 느낌) -->
+        <div class="avoid-break bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+                <h2 class="text-2xl font-bold text-slate-800 flex items-baseline gap-2">
+                    <span id="dispName">김민준</span>
+                    <span class="text-base font-normal text-slate-500">님의 성장 리포트</span>
+                </h2>
+                <p class="text-sm text-slate-500 mt-1">
+                    <span id="dispAge" class="font-medium text-slate-700">11세 2개월</span> · 
+                    <span id="dispGender" class="font-medium text-slate-700">남아</span>
+                </p>
+            </div>
+            <div class="text-left md:text-right bg-slate-50 px-4 py-2 rounded-lg border border-slate-100">
+                <div class="text-xs text-slate-400 font-medium mb-0.5">최근 검사일</div>
+                <div class="text-sm font-semibold text-slate-700" id="dispDate">2026.02.19</div>
+            </div>
+        </div>
+
+        <!-- 탭 네비게이션 (모바일 스크롤 지원) -->
+        <div class="no-print border-b border-slate-200 mb-6">
+            <nav class="-mb-px flex space-x-6 overflow-x-auto hide-scrollbar" aria-label="Tabs">
+                <button onclick="switchTab('tab1')" id="btn-tab1" class="tab-btn active whitespace-nowrap border-b-2 border-primary-500 py-3 px-1 text-sm font-bold text-primary-600 transition-colors">
+                    종합 분석
+                </button>
+                <button onclick="switchTab('tab2')" id="btn-tab2" class="tab-btn whitespace-nowrap border-b-2 border-transparent py-3 px-1 text-sm font-medium text-slate-500 hover:text-slate-700 hover:border-slate-300 transition-colors">
+                    성장 곡선
+                </button>
+                <button onclick="switchTab('tab3')" id="btn-tab3" class="tab-btn whitespace-nowrap border-b-2 border-transparent py-3 px-1 text-sm font-medium text-slate-500 hover:text-slate-700 hover:border-slate-300 transition-colors">
+                    맞춤 관리
+                </button>
+                <button onclick="switchTab('tab4')" id="btn-tab4" class="tab-btn whitespace-nowrap border-b-2 border-transparent py-3 px-1 text-sm font-medium text-slate-500 hover:text-slate-700 hover:border-slate-300 transition-colors">
+                    용어 가이드
+                </button>
+            </nav>
+        </div>
+
+        <!-- ========================================================================================== -->
+        <!-- TAB 1: 종합 분석 (Summary & Analysis) -->
+        <!-- ========================================================================================== -->
+        <div id="tab1" class="tab-content block transition-opacity duration-300">
+            
+            <!-- 1. 핵심 지표 Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 avoid-break">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
+                    <div class="text-xs font-semibold text-slate-400 mb-2">현재 키</div>
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-3xl font-bold text-slate-800" id="resHeight">145.5</span>
+                        <span class="text-sm text-slate-500 font-medium">cm</span>
+                    </div>
+                    <!-- %ile 삭제, 순수 백분위 표시 -->
+                    <div class="mt-2 text-xs font-medium text-primary-600 bg-primary-50 w-max px-2 py-0.5 rounded-md" id="resHeightPct">상위 50%</div>
+                </div>
+                
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
+                    <div class="text-xs font-semibold text-slate-400 mb-2">현재 체중</div>
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-3xl font-bold text-slate-800" id="resWeight">38.2</span>
+                        <span class="text-sm text-slate-500 font-medium">kg</span>
+                    </div>
+                    <!-- %ile 삭제, 순수 백분위 표시 -->
+                    <div class="mt-2 text-xs font-medium text-emerald-600 bg-emerald-50 w-max px-2 py-0.5 rounded-md" id="resWeightPct">상위 50%</div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
+                    <div class="text-xs font-semibold text-slate-400 mb-2">체질량지수 (BMI)</div>
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-3xl font-bold text-slate-800" id="resBMI">18.0</span>
+                    </div>
+                    <div class="mt-2 text-xs font-medium text-indigo-600 bg-indigo-50 w-max px-2 py-0.5 rounded-md" id="resBmiStatus">정상 범위</div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
+                    <div class="text-xs font-semibold text-slate-400 mb-2">골연령 (뼈 나이)</div>
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-xl font-bold text-slate-800" id="resBoneAge">12세 6개월</span>
+                    </div>
+                    <div class="mt-2 text-xs font-medium text-amber-600 bg-amber-50 w-max px-2 py-0.5 rounded-md" id="resBoneGap">+1.3년 빠름</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6 avoid-break">
+                <!-- 2. 성장 단계 시각화 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-lg font-bold text-slate-800">성장 단계 (Growth Phase)</h3>
+                        <span id="currentPhaseBadge" class="text-xs font-bold bg-primary-100 text-primary-700 px-3 py-1 rounded-full">Stage 2 (PHV)</span>
+                    </div>
+                    
+                    <div class="relative pt-6 pb-4">
+                        <div id="phaseMarker" class="absolute transition-all duration-500" style="left: 41%; top: 0;">
+                            <div class="text-[10px] font-bold text-red-500 text-center w-20 -ml-10 mb-0.5">현재 위치</div>
+                            <div class="marker-arrow"></div>
+                        </div>
+
+                        <div class="phase-container">
+                            <div id="ph-pre" class="phase-step">Pre-PHV<br><span class="text-[9px] font-normal">준비기</span></div>
+                            <div id="ph-s1" class="phase-step">Stage 1<br><span class="text-[9px] font-normal">가속기</span></div>
+                            <div id="ph-s2" class="phase-step">Stage 2<br><span class="text-[9px] font-normal">최고성장기</span></div>
+                            <div id="ph-s3" class="phase-step">Stage 3<br><span class="text-[9px] font-normal">감속기</span></div>
+                            <div id="ph-s4" class="phase-step">Stage 4<br><span class="text-[9px] font-normal">종료초기</span></div>
+                            <div id="ph-s5" class="phase-step">Stage 5<br><span class="text-[9px] font-normal">종료임박</span></div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 text-sm text-slate-600 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <span id="phaseDescription" class="font-medium">현재 아이는 최고 성장 속도 구간에 있습니다. 이 시기는 키가 가장 많이 크는 때이므로 영양 공급과 수면 관리가 그 어느 때보다 중요합니다.</span>
+                    </div>
+                </div>
+
+                <!-- 3. 최종 키 예측 (PAH) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col">
+                    <h3 class="text-lg font-bold text-slate-800 mb-4">최종 키 예측 분석 (PAH)</h3>
+                    <div class="flex-grow relative min-h-[180px]">
+                        <canvas id="pahChart"></canvas>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 mt-4">
+                        <div class="text-center p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <div class="text-[10px] text-slate-400 mb-1">유전적 예측 (MPH)</div>
+                            <div class="font-bold text-slate-700" id="valMPH">173.5 cm</div>
+                        </div>
+                        <div class="text-center p-2 rounded-lg bg-primary-50 border border-primary-100">
+                            <div class="text-[10px] text-primary-500 font-bold mb-1">현재 키</div>
+                            <div class="font-bold text-primary-700" id="valCurHeight">145.5 cm</div>
+                        </div>
+                        <div class="text-center p-2 rounded-lg bg-indigo-50 border border-indigo-100 relative overflow-hidden">
+                            <div class="absolute inset-0 bg-indigo-100 opacity-20"></div>
+                            <!-- 입력값 연동 결과 표시 -->
+                            <div class="text-[10px] text-indigo-500 font-bold mb-1 relative z-10">입력된 예측 키 (PAH)</div>
+                            <div class="font-bold text-indigo-700 relative z-10 text-[13px] whitespace-nowrap" id="valBone">172.5 ~ 175.5 cm</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. 종합 소견 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 avoid-break">
+                <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-emerald-500" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
+                    </svg>
+                    전문의 종합 소견
+                </h3>
+                <div class="relative">
+                    <textarea id="medicalOpinion" class="w-full h-32 p-4 text-[14px] text-slate-700 bg-slate-50 rounded-xl border border-slate-100 resize-none focus:outline-none focus:ring-1 focus:ring-primary-500 leading-relaxed"></textarea>
+                    <div class="absolute bottom-4 right-4 flex items-center gap-2">
+                        <span class="text-xs text-slate-400">진료담당</span>
+                        <input type="text" value="한유경" class="text-right text-sm font-bold text-slate-700 bg-transparent border-b border-slate-300 w-20 focus:outline-none focus:border-primary-500">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================================== -->
+        <!-- TAB 2: 성장 곡선 (Charts) -->
+        <!-- ========================================================================================== -->
+        <div id="tab2" class="tab-content hidden print-page-break">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-6 avoid-break">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-800">신장 곡선 (Height for Age)</h3>
+                        <p class="text-sm text-slate-500">질병관리청 소아청소년 성장도표 기준</p>
+                    </div>
+                    <span id="chartHeightPct" class="text-sm font-bold text-primary-700 bg-primary-50 border border-primary-100 px-4 py-1.5 rounded-lg">현재: 145.5cm</span>
+                </div>
+                <div class="relative w-full h-72 md:h-96">
+                    <canvas id="heightChart"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 avoid-break">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-800">체중 곡선 (Weight for Age)</h3>
+                        <p class="text-sm text-slate-500">질병관리청 소아청소년 성장도표 기준</p>
+                    </div>
+                    <span id="chartWeightPct" class="text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-4 py-1.5 rounded-lg">현재: 38.2kg</span>
+                </div>
+                <div class="relative w-full h-72 md:h-96">
+                    <canvas id="weightChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================================== -->
+        <!-- TAB 3: 맞춤 관리 (Management Guide) -->
+        <!-- ========================================================================================== -->
+        <div id="tab3" class="tab-content hidden print-page-break">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <!-- 운동 -->
+                <div class="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm hover:shadow-md transition-shadow avoid-break">
+                    <div class="flex items-center mb-4 border-b border-slate-100 pb-3">
+                        <div class="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-xl mr-3">🏃‍♂️</div>
+                        <h3 class="text-lg font-bold text-slate-800">운동 요법</h3>
+                    </div>
+                    <ul class="text-sm text-slate-600 space-y-3">
+                        <li class="flex items-start"><span class="text-blue-500 mr-2">•</span>성장판을 자극하는 <strong>점프 운동</strong>(줄넘기, 농구)을 하루 30분 이상 권장합니다.</li>
+                        <li class="flex items-start"><span class="text-blue-500 mr-2">•</span>과도한 근력 운동보다는 <strong>스트레칭</strong>을 통해 근육의 긴장을 풀어주세요.</li>
+                        <li class="flex items-start"><span class="text-blue-500 mr-2">•</span>주 3회 이상, 땀이 날 정도의 유산소 운동이 호르몬 분비를 촉진합니다.</li>
+                        <li class="flex items-start"><span class="text-blue-500 mr-2">•</span>규칙적인 운동은 성장판 자극뿐만 아니라 학업 집중력 향상에도 도움이 됩니다.</li>
+                    </ul>
+                </div>
+
+                <!-- 수면 -->
+                <div class="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm hover:shadow-md transition-shadow avoid-break">
+                    <div class="flex items-center mb-4 border-b border-slate-100 pb-3">
+                        <div class="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center text-xl mr-3">😴</div>
+                        <h3 class="text-lg font-bold text-slate-800">수면 관리</h3>
+                    </div>
+                    <ul class="text-sm text-slate-600 space-y-3">
+                        <li class="flex items-start"><span class="text-indigo-500 mr-2">•</span>성장 호르몬은 <strong>밤 10시 ~ 새벽 2시</strong> 사이에 가장 많이 분비됩니다.</li>
+                        <li class="flex items-start"><span class="text-indigo-500 mr-2">•</span>최소 밤 10시 30분 이전에 잠자리에 드는 습관을 들여주세요.</li>
+                        <li class="flex items-start"><span class="text-indigo-500 mr-2">•</span>잠들기 1시간 전 스마트폰 사용을 자제하여 깊은 잠(숙면)을 유도하세요.</li>
+                        <li class="flex items-start"><span class="text-indigo-500 mr-2">•</span>침실 온도는 약간 서늘하게(22~24도), 조명은 완전히 소등하는 것이 숙면에 좋습니다.</li>
+                    </ul>
+                </div>
+
+                <!-- 영양 -->
+                <div class="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm hover:shadow-md transition-shadow avoid-break">
+                    <div class="flex items-center mb-4 border-b border-slate-100 pb-3">
+                        <div class="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center text-xl mr-3">🥗</div>
+                        <h3 class="text-lg font-bold text-slate-800">영양 관리</h3>
+                    </div>
+                    <div class="mb-4 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                        <div class="text-[11px] font-bold text-slate-500 mb-1">체성분(BWA) 기반 코멘트</div>
+                        <p class="text-[13px] text-slate-700" id="bwaComment1">현재 BMI는 표준 범위 내에 있습니다.</p>
+                        <p class="text-[13px] text-slate-700 mt-1" id="bwaComment2">급성장기에 필요한 단백질과 칼슘 섭취를 유지하세요.</p>
+                    </div>
+                    <ul class="text-sm text-slate-600 space-y-3">
+                        <li class="flex items-start"><span class="text-emerald-500 mr-2">•</span>뼈 성장을 위한 <strong>칼슘(우유, 치즈)</strong>과 <strong>비타민 D</strong> 섭취가 필수적입니다.</li>
+                        <li class="flex items-start"><span class="text-emerald-500 mr-2">•</span>근육 발달을 위해 매끼 <strong>단백질(고기, 생선, 두부)</strong>을 포함하세요.</li>
+                        <li class="flex items-start"><span class="text-emerald-500 mr-2">•</span>인스턴트 음식과 과도한 당분 섭취는 성조숙증을 유발할 수 있습니다.</li>
+                    </ul>
+                </div>
+
+                <!-- 정서 -->
+                <div class="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm hover:shadow-md transition-shadow avoid-break">
+                    <div class="flex items-center mb-4 border-b border-slate-100 pb-3">
+                        <div class="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center text-xl mr-3">😊</div>
+                        <h3 class="text-lg font-bold text-slate-800">스트레스 관리</h3>
+                    </div>
+                    <ul class="text-sm text-slate-600 space-y-3">
+                        <li class="flex items-start"><span class="text-amber-500 mr-2">•</span>과도한 학업은 성장 호르몬 분비를 방해합니다. 지치지 않게 주1회는 휴식 시간을 가지세요.</li>
+                        <li class="flex items-start"><span class="text-amber-500 mr-2">•</span>가족과 함께하는 즐거운 야외 활동이 정서적 안정과 성장에 도움을 줍니다.</li>
+                        <li class="flex items-start"><span class="text-amber-500 mr-2">•</span>사소한 일이라도 아이의 노력을 칭찬해 주면 긍정적인 자아 형성에 큰 힘이 됩니다.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- 다음 방문 안내 -->
+            <div class="bg-slate-800 rounded-2xl p-6 text-center text-white shadow-md relative overflow-hidden avoid-break mb-8">
+                <div class="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white opacity-5 rounded-full blur-xl"></div>
+                <h3 class="text-lg font-bold mb-2">다음 방문 안내</h3>
+                <p class="text-sm text-slate-300 mb-5">성장 속도 변화를 관찰하기 위해 <strong>3개월 뒤</strong> 정기 검진을 권장합니다.</p>
+                <div class="inline-flex items-center justify-center bg-white/10 border border-white/20 backdrop-blur-sm px-6 py-2.5 rounded-full">
+                    <span class="text-sm font-medium mr-2">예상 검진일:</span>
+                    <span id="nextVisitDate" class="text-base font-bold text-primary-300">2026.05.19</span>
+                </div>
+            </div>
+
+            <!-- 면책 조항 (항상 하단 출력) -->
+            <div class="text-[10px] text-slate-400 text-center leading-relaxed px-4 border-t border-slate-200 pt-6 mt-8 avoid-break">
+                면책 조항: 본 출력 서비스(PlayMetrics)는 의료법상 의료 행위를 직접 수행하지 않으며, 제휴 의료기관의 검사 결과를 기반으로 데이터 분석 및 시각화 서비스를 제공하는 SaaS 플랫폼입니다. 의학적 소견 및 진단은 반드시 제휴 의료기관의 전문 의료진을 통해 확인해야 합니다.
+            </div>
+        </div>
+
+        <!-- ========================================================================================== -->
+        <!-- TAB 4: 용어 가이드 (Guide) -->
+        <!-- ========================================================================================== -->
+        <div id="tab4" class="tab-content hidden print-page-break">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-8 avoid-break">
+                <div class="mb-8">
+                    <h2 class="text-2xl font-bold text-slate-800">부모님을 위한 용어 가이드</h2>
+                    <p class="text-slate-500 text-sm mt-1">결과지를 더 쉽게 이해하실 수 있도록 주요 용어를 정리했습니다.</p>
+                </div>
+
+                <div class="space-y-8">
+                    <!-- 1. 성장 단계 -->
+                    <div class="flex flex-col md:flex-row gap-4 md:gap-6 border-b border-slate-100 pb-8">
+                        <div class="w-16 h-16 flex-shrink-0 flex items-center justify-center bg-primary-50 rounded-2xl text-2xl">📈</div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800 mb-2">성장 단계 (Growth Phase) & PHV</h3>
+                            <p class="text-sm text-slate-600 leading-relaxed mb-3">
+                                <strong>PHV (Peak Height Velocity)</strong>는 아이가 평생 동안 키가 가장 빨리 자라는 '최고 성장 속도' 시점을 말합니다.
+                            </p>
+                            <div class="bg-slate-50 p-4 rounded-xl text-sm text-slate-600 space-y-2">
+                                <p><span class="font-semibold text-slate-700">Pre-PHV:</span> 아직 급성장기가 오지 않은 준비 단계입니다.</p>
+                                <p><span class="font-semibold text-slate-700">Stage 1~2:</span> 키가 쑥쑥 크는 <strong>급성장기</strong>입니다. 영양과 수면이 가장 중요합니다.</p>
+                                <p><span class="font-semibold text-slate-700">Stage 3~5:</span> 성장판이 닫히며 자라는 속도가 줄어드는 <strong>감속/종료기</strong>입니다.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. 골연령 -->
+                    <div class="flex flex-col md:flex-row gap-4 md:gap-6 border-b border-slate-100 pb-8">
+                        <div class="w-16 h-16 flex-shrink-0 flex items-center justify-center bg-amber-50 rounded-2xl text-2xl">🦴</div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800 mb-2">골연령 (Bone Age, 뼈 나이)</h3>
+                            <p class="text-sm text-slate-600 leading-relaxed">
+                                엑스레이를 통해 확인한 '뼈의 나이'입니다. 실제 나이보다 뼈 나이가 빠르다면, 남들보다 일찍 크고 일찍 성장이 멈출 수 있음을 의미합니다. 반대로 뼈 나이가 어리다면 늦게까지 클 가능성이 있습니다.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 3. 백분위수 -->
+                    <div class="flex flex-col md:flex-row gap-4 md:gap-6 border-b border-slate-100 pb-8">
+                        <div class="w-16 h-16 flex-shrink-0 flex items-center justify-center bg-emerald-50 rounded-2xl text-2xl">📊</div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800 mb-2">백분위수 (Percentile)</h3>
+                            <p class="text-sm text-slate-600 leading-relaxed">
+                                같은 성별, 같은 나이의 아이들 100명을 키 순서대로 세웠을 때 작은 쪽부터 몇 번째인지를 나타냅니다.
+                            </p>
+                            <p class="text-sm text-slate-500 mt-2">
+                                ex) <strong>50th</strong>: 딱 중간(평균) / <strong>90th</strong>: 100명 중 90번째로 큼 (상위 10%)
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 4. 예측 키 -->
+                    <div class="flex flex-col md:flex-row gap-4 md:gap-6">
+                        <div class="w-16 h-16 flex-shrink-0 flex items-center justify-center bg-indigo-50 rounded-2xl text-2xl">📏</div>
+                        <div class="w-full">
+                            <h3 class="text-lg font-bold text-slate-800 mb-2">예측 키 용어 (MPH vs PAH)</h3>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
+                                <div class="bg-slate-50 border border-slate-100 p-4 rounded-xl">
+                                    <strong class="block text-sm text-slate-700 mb-1">MPH (유전적 예측 키)</strong>
+                                    <p class="text-xs text-slate-500 leading-relaxed">부모님의 키만을 공식에 대입하여 계산한 유전적 잠재력입니다.</p>
+                                </div>
+                                <div class="bg-indigo-50 border border-indigo-100 p-4 rounded-xl">
+                                    <strong class="block text-sm text-indigo-800 mb-1">AHP/PAH (골연령/현재 상태 기반 예측)</strong>
+                                    <p class="text-xs text-indigo-600 leading-relaxed">현재 아이의 키와 뼈 나이 성숙도를 반영하여 가장 현실적으로 예측한 미래의 키입니다.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 text-center text-xs text-slate-400 no-print pb-8">
+            PlayMetrics Growth Analysis System &copy; 2026. All rights reserved.
+        </div>
+    </div>
+
+    <script>
+        // 전역 Chart 인스턴스
+        let pahChartInstance = null;
+        let heightChartInstance = null;
+        let weightChartInstance = null;
+        
+        // 폼 토글 상태
+        let isFormOpen = true;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // 초기 날짜 설정
+            document.getElementById('visitDate').valueAsDate = new Date();
+            // 기본 폰트 설정 (Chart.js)
+            Chart.defaults.font.family = "'Pretendard', sans-serif";
+            Chart.defaults.color = '#64748b';
+            
+            generateReport();
+        });
+
+        // 탭 전환 로직
+        function switchTab(tabId) {
+            // 모든 탭 컨텐츠 숨기기
+            document.querySelectorAll('.tab-content').forEach(el => {
+                el.classList.remove('block');
+                el.classList.add('hidden');
+            });
+            
+            // 모든 탭 버튼 스타일 초기화
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('text-primary-600', 'border-primary-500', 'font-bold');
+                btn.classList.add('text-slate-500', 'border-transparent', 'font-medium');
+            });
+
+            // 선택된 탭 보이기
+            document.getElementById(tabId).classList.remove('hidden');
+            document.getElementById(tabId).classList.add('block');
+            
+            // 선택된 탭 버튼 스타일 적용
+            const activeBtn = document.getElementById('btn-' + tabId);
+            activeBtn.classList.remove('text-slate-500', 'border-transparent', 'font-medium');
+            activeBtn.classList.add('text-primary-600', 'border-primary-500', 'font-bold');
+
+            // 탭 변경 시 차트 리사이즈 (display:none 이슈 해결)
+            if (tabId === 'tab1' && pahChartInstance) pahChartInstance.resize();
+            if (tabId === 'tab2') {
+                if (heightChartInstance) heightChartInstance.resize();
+                if (weightChartInstance) weightChartInstance.resize();
+            }
+        }
+
+        // 입력 폼 토글 로직
+        function toggleForm(forceState) {
+            const formSection = document.getElementById('inputFormSection');
+            const icon = document.querySelector('#formToggleBtn');
+            
+            if (forceState !== undefined) {
+                isFormOpen = forceState;
+            } else {
+                isFormOpen = !isFormOpen;
+            }
+
+            if (isFormOpen) {
+                formSection.style.display = 'grid';
+                icon.classList.add('rotate-180');
+            } else {
+                formSection.style.display = 'none';
+                icon.classList.remove('rotate-180');
+            }
+        }
+
+        // 정규분포 근사 함수
+        function calculateApproxPercentile(value, mean, stdDev) {
+            const z = (value - mean) / stdDev;
+            if (z < -3) return 0.1;
+            if (z > 3) return 99.9;
+            const p = 0.3275911; const a1 = 0.254829592; const a2 = -0.284496736;
+            const a3 = 1.421413741; const a4 = -1.453152027; const a5 = 1.061405429;
+            const sign = z < 0 ? -1 : 1;
+            const x = Math.abs(z) / Math.sqrt(2.0);
+            const t = 1.0 / (1.0 + p * x);
+            const erf = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+            const result = 0.5 * (1.0 + sign * erf);
+            return (result * 100).toFixed(1);
+        }
+
+        function interpolate(x, xValues, yValues) {
+            let i = 0;
+            if (x <= xValues[0]) return yValues[0];
+            if (x >= xValues[xValues.length - 1]) return yValues[yValues.length - 1];
+            while (x > xValues[i+1]) i++;
+            const t = (x - xValues[i]) / (xValues[i+1] - xValues[i]);
+            return yValues[i] * (1 - t) + yValues[i+1] * t;
+        }
+
+        function generateReport() {
+            // 입력값 가져오기
+            const name = document.getElementById('name').value;
+            const gender = document.getElementById('gender').value;
+            const visitDate = new Date(document.getElementById('visitDate').value);
+            const birthDate = new Date(document.getElementById('birthDate').value);
+            const height = parseFloat(document.getElementById('height').value);
+            const weight = parseFloat(document.getElementById('weight').value);
+            const baYear = parseFloat(document.getElementById('boneAgeYear').value);
+            const baMonth = parseFloat(document.getElementById('boneAgeMonth').value);
+            const fHt = parseFloat(document.getElementById('fatherHeight').value);
+            const mHt = parseFloat(document.getElementById('motherHeight').value);
+            const growthPhase = document.getElementById('growthPhase').value;
+            const predictedHeight = parseFloat(document.getElementById('predictedHeight').value);
+
+            // 계산
+            const ageMonths = (visitDate - birthDate) / (1000 * 60 * 60 * 24 * 30.44);
+            const ageYears = Math.floor(ageMonths / 12);
+            const ageMonthRem = Math.floor(ageMonths % 12);
+            const currentAge = ageMonths / 12;
+            const boneAgeTotal = baYear + (baMonth / 12);
+            const bmi = weight / ((height / 100) * (height / 100));
+
+            // 상단 요약 바 업데이트
+            document.getElementById('dispName').innerText = name;
+            document.getElementById('dispAge').innerText = `${ageYears}세 ${ageMonthRem}개월`;
+            document.getElementById('dispGender').innerText = gender === 'male' ? '남아' : '여아';
+            document.getElementById('dispDate').innerText = visitDate.toLocaleDateString();
+
+            // 핵심 지표 업데이트
+            document.getElementById('resHeight').innerText = height.toFixed(1);
+            document.getElementById('resWeight').innerText = weight.toFixed(1);
+            document.getElementById('resBMI').innerText = bmi.toFixed(1);
+            document.getElementById('resBoneAge').innerText = `${baYear}세 ${baMonth}개월`;
+
+            // BMI 상태
+            let bmiStatus = "정상 범위";
+            let bmiColor = "text-indigo-600 bg-indigo-50";
+            if(bmi < 15) { bmiStatus = "저체중"; bmiColor = "text-amber-600 bg-amber-50"; }
+            else if(bmi > 23) { bmiStatus = "과체중"; bmiColor = "text-rose-600 bg-rose-50"; }
+            
+            const bmiEl = document.getElementById('resBmiStatus');
+            bmiEl.innerText = bmiStatus;
+            bmiEl.className = `mt-2 text-xs font-medium w-max px-2 py-0.5 rounded-md ${bmiColor}`;
+
+            // 골연령 차이
+            const gap = boneAgeTotal - currentAge;
+            const gapText = gap > 0 ? `+${gap.toFixed(1)}년 빠름` : `${gap.toFixed(1)}년 느림`;
+            const gapEl = document.getElementById('resBoneGap');
+            gapEl.innerText = gapText;
+            gapEl.className = gap > 1 ? "mt-2 text-xs font-medium text-rose-600 bg-rose-50 w-max px-2 py-0.5 rounded-md" : "mt-2 text-xs font-medium text-amber-600 bg-amber-50 w-max px-2 py-0.5 rounded-md";
+
+            // 백분위 계산
+            const ages = [2, 4, 6, 8, 10, 12, 14, 16, 18];
+            const meanH_male = [87, 103, 115, 127, 138, 149, 163, 171, 174];
+            const meanW_male = [12, 16, 21, 27, 35, 45, 56, 62, 65];
+            const meanH_female = [86, 102, 115, 126, 138, 151, 159, 162, 163];
+            const meanW_female = [12, 16, 20, 26, 34, 46, 53, 56, 57];
+
+            const currentMeanH = interpolate(currentAge, ages, gender === 'male' ? meanH_male : meanH_female);
+            const currentMeanW = interpolate(currentAge, ages, gender === 'male' ? meanW_male : meanW_female);
+
+            const pctH = calculateApproxPercentile(height, currentMeanH, 6);
+            const pctW = calculateApproxPercentile(weight, currentMeanW, 5 + (currentAge * 0.2));
+
+            // %ile 지우고 퍼센트로만 표시
+            document.getElementById('resHeightPct').innerText = `상위 ${100 - pctH}% (${pctH}th)`;
+            document.getElementById('resWeightPct').innerText = `상위 ${100 - pctW}% (${pctW}th)`;
+            
+            document.getElementById('chartHeightPct').innerText = `${height}cm`;
+            document.getElementById('chartWeightPct').innerText = `${weight}kg`;
+
+            // BWA 코멘트
+            const bwa1 = document.getElementById('bwaComment1');
+            const bwa2 = document.getElementById('bwaComment2');
+            if (bmiStatus === "과체중") {
+                bwa1.innerHTML = "<strong>BMI가 표준 범위보다 높습니다.</strong> 체지방률 관리가 필요합니다.";
+                bwa2.innerText = "탄수화물 섭취를 줄이고, 활동량을 늘려 체지방 감소를 유도하세요.";
+            } else if (bmiStatus === "저체중") {
+                bwa1.innerHTML = "<strong>BMI가 표준 범위보다 낮습니다.</strong> 근육량 부족이 우려됩니다.";
+                bwa2.innerText = "고단백 식단과 충분한 칼로리 섭취를 통해 체중 증량이 필요합니다.";
+            } else {
+                bwa1.innerHTML = "현재 BMI는 <strong>표준 범위 내에 있어</strong> 균형이 양호합니다.";
+                bwa2.innerText = "현재의 식습관을 유지하되, 급성장기에 필요한 칼슘 섭취에 신경 써주세요.";
+            }
+
+            // 성장 단계 및 소견
+            updateGrowthPhase(growthPhase);
+
+            // PAH 예측치 계산 (입력값 연동)
+            let mph = gender === 'male' ? (fHt + mHt + 13) / 2 : (fHt + mHt - 13) / 2;
+
+            // 직접 입력받은 골연령 기반 예측 키 (predictedHeight 사용)
+            let baPred = predictedHeight;
+            let baPredMin = (baPred - 1.5).toFixed(1);
+            let baPredMax = (baPred + 1.5).toFixed(1);
+
+            document.getElementById('valMPH').innerText = mph.toFixed(1) + " cm";
+            document.getElementById('valCurHeight').innerText = height.toFixed(1) + " cm";
+            document.getElementById('valBone').innerText = `${baPredMin} ~ ${baPredMax} cm`; // 입력값 기준 ±1.5cm 범위 표시
+
+            drawPahChart(mph, height, baPred, baPredMin, baPredMax);
+            drawGrowthCurves(gender, currentAge, height, weight);
+
+            // 다음 방문일
+            const nextVisit = new Date(visitDate);
+            nextVisit.setMonth(nextVisit.getMonth() + 3);
+            
+            const yyyy = nextVisit.getFullYear();
+            const mm = String(nextVisit.getMonth() + 1).padStart(2, '0');
+            const dd = String(nextVisit.getDate()).padStart(2, '0');
+            document.getElementById('nextVisitDate').innerText = `${yyyy}.${mm}.${dd}`;
+        }
+
+        function updateGrowthPhase(phase) {
+            const steps = ['ph-pre', 'ph-s1', 'ph-s2', 'ph-s3', 'ph-s4', 'ph-s5'];
+            steps.forEach(id => {
+                const el = document.getElementById(id);
+                el.className = 'phase-step bg-slate-100'; // Reset
+            });
+
+            const map = {
+                'Pre-PHV': { id: 'ph-pre', pos: '8%', badge: 'Pre-PHV', desc: '아직 급성장기가 오지 않았습니다. 체력과 영양을 비축해야 할 시기입니다.' },
+                'Stage 1': { id: 'ph-s1', pos: '25%', badge: 'Stage 1 (가속기)', desc: '성장 속도가 빨라지기 시작했습니다. 성장판이 열려있는 중요한 시기입니다.' },
+                'Stage 2': { id: 'ph-s2', pos: '41%', badge: 'Stage 2 (PHV)', desc: '인생에서 키가 가장 많이 자라는 최고 성장기입니다. 수면과 영양이 절대적으로 중요합니다.' },
+                'Stage 3': { id: 'ph-s3', pos: '58%', badge: 'Stage 3 (감속기)', desc: '성장 속도가 서서히 줄어드는 시기입니다. 성장판이 닫히기 시작합니다.' },
+                'Stage 4': { id: 'ph-s4', pos: '75%', badge: 'Stage 4 (종료 초기)', desc: '성장이 거의 마무리 단계에 접어들었습니다. 남은 성장을 최대한 끌어내야 합니다.' },
+                'Stage 5': { id: 'ph-s5', pos: '91%', badge: 'Stage 5 (종료 임박)', desc: '성장이 거의 끝났습니다. 자세 교정 등을 통해 숨은 키를 찾는 것이 좋습니다.' }
+            };
+
+            const target = map[phase];
+            if(target) {
+                document.getElementById(target.id).className = 'phase-step phase-bg-active';
+                document.getElementById('phaseMarker').style.left = target.pos;
+                document.getElementById('currentPhaseBadge').innerText = target.badge;
+                document.getElementById('phaseDescription').innerText = target.desc;
+                
+                // 의료진 소견 자동화
+                updateMedicalOpinion(phase);
+            }
+        }
+
+        function updateMedicalOpinion(phase) {
+            const opinionBox = document.getElementById('medicalOpinion');
+            let opinionText = "";
+            switch(phase) {
+                case 'Pre-PHV': opinionText = "현재 급성장기 이전 단계(Pre-PHV)입니다. 아직 본격적인 급성장이 시작되지 않았으므로, 체중 관리와 기초 체력 증진에 집중해야 합니다. 정기 검진을 통해 급성장 시작 시점을 확인하세요."; break;
+                case 'Stage 1': opinionText = "급성장 초기(가속기)에 진입하였습니다. 호르몬 분비가 왕성해지는 시기이므로, 충분한 수면과 균형 잡힌 영양 섭취가 필수적입니다. 이 시기의 관리가 최종 키에 큰 영향을 미칩니다."; break;
+                case 'Stage 2': opinionText = "현재 최고 성장 속도(PHV) 구간으로, 키가 가장 많이 자라는 중요한 시기입니다. 영양 불균형이나 수면 부족은 최종 키 손실로 이어질 수 있으니 각별한 생활 습관 관리가 필요합니다."; break;
+                case 'Stage 3': opinionText = "성장 속도가 서서히 줄어드는 감속기입니다. 성장판이 닫히기 시작하는 단계이므로, 남은 성장 잠재력을 극대화하기 위한 스트레칭 위주의 운동이 권장됩니다."; break;
+                case 'Stage 4': opinionText = "성장이 마무리되어가는 단계입니다. 뼈 나이가 앞서 있다면 체형 및 자세 교정(거북목, 척추 측만 등)을 통해 숨은 키를 찾는 노력이 도움이 될 수 있습니다."; break;
+                case 'Stage 5': opinionText = "성장이 거의 종료된 시점입니다. 성인기 건강 관리를 위한 체형 유지에 초점을 맞추는 것이 좋습니다. 최종 신장은 현재 키와 유사할 것으로 예측됩니다."; break;
+            }
+            opinionBox.value = opinionText;
+        }
+
+        const chartFontOptions = { family: "'Pretendard', sans-serif", size: 11, color: '#94a3b8' };
+        
+        function drawPahChart(mph, curHeight, bone, boneMin, boneMax) {
+            const ctx = document.getElementById('pahChart').getContext('2d');
+            if(pahChartInstance) pahChartInstance.destroy();
+            
+            const minVal = Math.floor(Math.min(mph, curHeight, bone) / 10) * 10 - 5;
+
+            pahChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['유전적 예측 (MPH)', '현재 키', '입력된 예측 키'],
+                    datasets: [{
+                        data: [mph, curHeight, bone],
+                        backgroundColor: ['#f1f5f9', '#e0f2fe', '#e0e7ff'],
+                        borderColor: ['#cbd5e1', '#38bdf8', '#818cf8'],
+                        borderWidth: 1,
+                        borderRadius: 6,
+                        barThickness: 40
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            padding: 10,
+                            titleFont: { family: "'Pretendard', sans-serif", size: 12 },
+                            bodyFont: { family: "'Pretendard', sans-serif", size: 13, weight: 'bold' },
+                            callbacks: {
+                                label: function(context) {
+                                    if (context.dataIndex === 2 && boneMin && boneMax) {
+                                        return ` 예상 범위: ${boneMin} ~ ${boneMax} cm (입력값 기준)`;
+                                    }
+                                    return ` ${context.raw.toFixed(1)} cm`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { 
+                            min: minVal, max: 190,
+                            grid: { color: '#f1f5f9', drawBorder: false },
+                            ticks: { font: chartFontOptions, stepSize: 5 }
+                        },
+                        x: {
+                            grid: { display: false, drawBorder: false },
+                            ticks: { font: { ...chartFontOptions, weight: '500', color: '#64748b' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function drawGrowthCurves(gender, age, height, weight) {
+            const ageLabels = [2,4,6,8,10,12,14,16,18];
+            const meanH = gender === 'male' ? [87, 103, 115, 127, 138, 149, 163, 171, 174] : [86, 102, 115, 126, 138, 151, 159, 162, 163];
+            const meanW = gender === 'male' ? [12, 16, 21, 27, 35, 45, 56, 62, 65] : [12, 16, 20, 26, 34, 46, 53, 56, 57];
+            
+            const commonOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 6, font: chartFontOptions } } },
+                scales: {
+                    x: { type: 'linear', min: 2, max: 18, grid: { display: false }, ticks: { font: chartFontOptions } },
+                    y: { grid: { color: '#f1f5f9' }, ticks: { font: chartFontOptions } }
+                }
+            };
+
+            const ctxH = document.getElementById('heightChart').getContext('2d');
+            if(heightChartInstance) heightChartInstance.destroy();
+            heightChartInstance = new Chart(ctxH, {
+                type: 'line',
+                data: {
+                    labels: ageLabels,
+                    datasets: [
+                        { label: '표준 (50th)', data: meanH, borderColor: '#cbd5e1', borderDash: [5, 5], borderWidth: 2, pointRadius: 0, tension: 0.4 },
+                        { label: '나의 위치', data: [{x: age, y: height}], backgroundColor: '#0ea5e9', borderColor: '#0ea5e9', pointRadius: 7, pointHoverRadius: 9, type: 'scatter' }
+                    ]
+                },
+                options: commonOptions
+            });
+
+            const ctxW = document.getElementById('weightChart').getContext('2d');
+            if(weightChartInstance) weightChartInstance.destroy();
+            weightChartInstance = new Chart(ctxW, {
+                type: 'line',
+                data: {
+                    labels: ageLabels,
+                    datasets: [
+                        { label: '표준 (50th)', data: meanW, borderColor: '#cbd5e1', borderDash: [5, 5], borderWidth: 2, pointRadius: 0, tension: 0.4 },
+                        { label: '나의 위치', data: [{x: age, y: weight}], backgroundColor: '#10b981', borderColor: '#10b981', pointRadius: 7, pointHoverRadius: 9, type: 'scatter' }
+                    ]
+                },
+                options: commonOptions
+            });
+        }
+    </script>
+</body>
+</html>
